@@ -61,6 +61,9 @@ resource "insightfinder_servicenow" "full" {
   # Write content to a custom ServiceNow field
   service_now_field = "u_probable_cause"
 
+  # Write the LLM resolution recommendation to a custom ServiceNow field
+  service_now_llm_recommendation_field = "u_probable_cause"
+
   # Use comments instead of work notes
   content_source = "comments"
 
@@ -143,6 +146,7 @@ resource "insightfinder_servicenow" "full" {
 - `proxy` (String, Computed) Proxy server URL if required.
 - `system_names` (Set of String) InsightFinder system names to integrate.
 - `service_now_field` (String) ServiceNow field to write integration content to (e.g., `u_probable_cause`).
+- `service_now_llm_recommendation_field` (String, Computed) ServiceNow field to write the LLM resolution recommendation to (e.g., `u_probable_cause`). When omitted, the value already on the server is kept.
 - `content_source` (String, Computed) ServiceNow field to write incident notes to (e.g., `work_notes`, `comments`). Defaults to `work_notes`.
 - `trigger_window_in_mills` (Number) Time window in milliseconds within which events are correlated into a single incident (e.g., `604800000` for 7 days).
 - `enable_feedback_collect` (Boolean, Computed) Whether to enable ServiceNow feedback collection. Defaults to `false`.

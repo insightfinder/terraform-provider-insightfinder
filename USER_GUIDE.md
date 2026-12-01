@@ -1643,6 +1643,7 @@ Manages an InsightFinder ServiceNow integration.
 | `auth_type` | String | Authentication type — must be `basic` or `oauth`. *Provider default:* `basic`. |
 | `system_names` | Set of String | Set of system names to integrate. System IDs are resolved internally from these names. |
 | `service_now_field` | String | The ServiceNow ticket field where InsightFinder writes incident analysis data (e.g. `u_probable_cause`). |
+| `service_now_llm_recommendation_field` | String | The ServiceNow ticket field where InsightFinder writes the LLM resolution recommendation (e.g. `u_probable_cause`). When omitted, the value already on the server is kept. |
 | `content_source` | String | Source used to populate the ServiceNow ticket content (e.g. `work_notes`). *Provider default:* `work_notes`. |
 | `trigger_window_in_mills` | Integer | Time window in milliseconds controlling when a new ServiceNow ticket is created for a recurring incident (e.g. `604800000` for 7 days). |
 | `enable_feedback_collect` | Boolean | Collect feedback from resolved ServiceNow tickets back into InsightFinder. *Provider default:* `false`. |
