@@ -71,6 +71,7 @@ type servicenowResourceModel struct {
 	Options                    types.Set    `tfsdk:"options"`
 	ContentOption              types.Set    `tfsdk:"content_option"`
 	ServiceNowField            types.String `tfsdk:"service_now_field"`
+	ServiceNowLLMRecField      types.String `tfsdk:"service_now_llm_recommendation_field"`
 	ContentSource              types.String `tfsdk:"content_source"`
 	TriggerWindowInMills       types.Int64  `tfsdk:"trigger_window_in_mills"`
 	EnableFeedbackCollect      types.Bool   `tfsdk:"enable_feedback_collect"`
@@ -161,6 +162,14 @@ func (r *servicenowResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"service_now_field": schema.StringAttribute{
 				Description: "ServiceNow field to write integration content to (e.g., 'u_probable_cause').",
 				Optional:    true,
+			},
+			"service_now_llm_recommendation_field": schema.StringAttribute{
+				Description: "ServiceNow field to write the LLM resolution recommendation to (e.g., 'u_probable_cause'). When omitted, the value already on the server is kept.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"content_source": schema.StringAttribute{
 				Description: "ServiceNow content source field (e.g., 'work_notes'). Defaults to 'work_notes'.",
@@ -403,6 +412,7 @@ func (r *servicenowResource) Create(ctx context.Context, req resource.CreateRequ
 		Options:                    options,
 		ContentOption:              contentOption,
 		ServiceNowField:            plan.ServiceNowField.ValueString(),
+		ServiceNowLLMRecField:      plan.ServiceNowLLMRecField.ValueString(),
 		ContentSource:              plan.ContentSource.ValueString(),
 		TriggerWindowInMills:       plan.TriggerWindowInMills.ValueInt64(),
 		EnableFeedbackCollect:      plan.EnableFeedbackCollect.ValueBool(),
@@ -460,6 +470,9 @@ func (r *servicenowResource) Create(ctx context.Context, req resource.CreateRequ
 
 	plan.ID = types.StringValue(fmt.Sprintf("%s@%s", plan.Account.ValueString(), plan.ServiceHost.ValueString()))
 	plan.AuthType = types.StringValue(authType)
+	if plan.ServiceNowLLMRecField.IsUnknown() {
+		plan.ServiceNowLLMRecField = types.StringNull()
+	}
 
 	diags = resp.State.Set(ctx, plan)
 	resp.Diagnostics.Append(diags...)
@@ -547,6 +560,12 @@ func (r *servicenowResource) Read(ctx context.Context, req resource.ReadRequest,
 		state.ServiceNowField = types.StringValue(config.ServiceNowField)
 	} else {
 		state.ServiceNowField = types.StringNull()
+	}
+
+	if config.ServiceNowLLMRecField != "" {
+		state.ServiceNowLLMRecField = types.StringValue(config.ServiceNowLLMRecField)
+	} else {
+		state.ServiceNowLLMRecField = types.StringNull()
 	}
 
 	if config.ContentSource != "" {
@@ -756,6 +775,7 @@ func (r *servicenowResource) Update(ctx context.Context, req resource.UpdateRequ
 		Options:                    options,
 		ContentOption:              contentOption,
 		ServiceNowField:            plan.ServiceNowField.ValueString(),
+		ServiceNowLLMRecField:      plan.ServiceNowLLMRecField.ValueString(),
 		ContentSource:              plan.ContentSource.ValueString(),
 		TriggerWindowInMills:       plan.TriggerWindowInMills.ValueInt64(),
 		EnableFeedbackCollect:      plan.EnableFeedbackCollect.ValueBool(),
@@ -812,6 +832,9 @@ func (r *servicenowResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 
 	plan.AuthType = types.StringValue(authType)
+	if plan.ServiceNowLLMRecField.IsUnknown() {
+		plan.ServiceNowLLMRecField = types.StringNull()
+	}
 	if appIDValue == "" {
 		plan.AppID = types.StringNull()
 	} else {

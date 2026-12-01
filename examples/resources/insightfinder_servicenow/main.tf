@@ -45,6 +45,9 @@ resource "insightfinder_servicenow" "full" {
   # Write content to a custom ServiceNow field
   service_now_field = "u_probable_cause"
 
+  # Write the LLM resolution recommendation to a custom ServiceNow field
+  service_now_llm_recommendation_field = "u_probable_cause"
+
   # Use comments instead of work notes
   content_source = "comments"
 

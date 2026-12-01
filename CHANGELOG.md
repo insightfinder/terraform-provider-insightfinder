@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.9] - 2026-12-01
+
+### Added
+- **insightfinder_servicenow**: New `service_now_llm_recommendation_field` (String, Optional, Computed) attribute. Maps to the `serviceNowLLMRecommendationField` ServiceNow integration setting, the ticket field the LLM resolution recommendation is written to (e.g. `u_probable_cause`). Read back from the root-level value with a fallback to `configs`. When left out of config the planned value is taken from state and sent back unchanged, so existing configurations plan no changes and the server value is kept.
+
 ## [1.12.8] - 2026-11-23
 
 ### Added

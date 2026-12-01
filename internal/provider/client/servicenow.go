@@ -42,6 +42,7 @@ type ServiceNowConfig struct {
 	Options                    []string                           `json:"options"`
 	ContentOption              []string                           `json:"content_option"`
 	ServiceNowField            string                             `json:"service_now_field,omitempty"`
+	ServiceNowLLMRecField      string                             `json:"service_now_llm_recommendation_field,omitempty"`
 	ContentSource              string                             `json:"content_source,omitempty"`
 	TriggerWindowInMills       int64                              `json:"trigger_window_in_mills,omitempty"`
 	EnableFeedbackCollect      bool                               `json:"enable_feedback_collect,omitempty"`
@@ -192,6 +193,9 @@ func (c *Client) GetServiceNowConfig(account, serviceHost, username string) (*Se
 	if serviceNowField, ok := entry["serviceNowField"].(string); ok {
 		config.ServiceNowField = serviceNowField
 	}
+	if llmField, ok := entry["serviceNowLLMRecommendationField"].(string); ok {
+		config.ServiceNowLLMRecField = llmField
+	}
 	if contentSource, ok := entry["contentSource"].(string); ok {
 		config.ContentSource = contentSource
 	}
@@ -248,6 +252,11 @@ func (c *Client) GetServiceNowConfig(account, serviceHost, username string) (*Se
 			}
 			if triggerWindow, ok := configs["triggerWindowInMills"].(float64); ok {
 				config.TriggerWindowInMills = int64(triggerWindow)
+			}
+			if config.ServiceNowLLMRecField == "" {
+				if v, ok := configs["serviceNowLLMRecommendationField"].(string); ok {
+					config.ServiceNowLLMRecField = v
+				}
 			}
 			// contentSource in configs takes priority if root level is empty
 			if config.ContentSource == "" {
@@ -379,6 +388,9 @@ func (c *Client) CreateOrUpdateServiceNowConfig(config *ServiceNowConfig, userna
 		formData.Set("contentOption", string(contentOptionJSON))
 		if config.ServiceNowField != "" {
 			formData.Set("serviceNowField", config.ServiceNowField)
+		}
+		if config.ServiceNowLLMRecField != "" {
+			formData.Set("serviceNowLLMRecommendationField", config.ServiceNowLLMRecField)
 		}
 		if config.TriggerWindowInMills > 0 {
 			formData.Set("triggerWindowInMills", fmt.Sprintf("%d", config.TriggerWindowInMills))
