@@ -14,11 +14,11 @@ import (
 
 // TestProjectConfigsToTF_AllFieldsRoundTrip guards against the class of bug fixed in
 // commit 3ae7c50 ("Fix missing enable_metric_value_update in project_configs read path"):
-// project_configs is the only attribute in this provider built from two independently
-// hand-copied attr.Type maps (projectConfigAttrTypes and the local attrTypes literal
-// inside projectConfigsToTF) describing the same object shape, rather than a single
-// shared helper. If a new field is added to the ServiceNowProjectConfig struct and the
-// object-value map in projectConfigsToTF without adding it to both attr.Type maps,
+// project_configs used to be built from two independently hand-copied attr.Type maps
+// describing the same object shape (both now come from projectConfigObjectAttrTypes).
+// The object-value map in projectConfigsToTF is still written by hand, so if a new field
+// is added to the ServiceNowProjectConfig struct and that map without adding it to
+// projectConfigObjectAttrTypes (or vice versa),
 // types.ObjectValue returns an error diagnostic and every Read produces an "Extra Object
 // Attribute Value" error on plan/refresh for every project — this test fails immediately
 // instead of only surfacing against a real InsightFinder API + terraform plan.
@@ -32,6 +32,7 @@ func TestProjectConfigsToTF_AllFieldsRoundTrip(t *testing.T) {
 			EnableIncidentResolveUpdate:           true,
 			EnableIncidentFieldSync:               true,
 			EnableMetricValueUpdate:               true,
+			EnableTicketStateSync:                 true,
 			ConfigurationItem:                     "some-ci",
 		},
 	}

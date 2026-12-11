@@ -48,6 +48,7 @@ type projectConfigModel struct {
 	EnableIncidentResolveUpdate           types.Bool   `tfsdk:"enable_incident_resolve_update"`
 	EnableIncidentFieldSync               types.Bool   `tfsdk:"enable_incident_field_sync"`
 	EnableMetricValueUpdate               types.Bool   `tfsdk:"enable_metric_value_update"`
+	EnableTicketStateSync                 types.Bool   `tfsdk:"enable_ticket_state_sync"`
 	ConfigurationItem                     types.String `tfsdk:"configuration_item"`
 }
 
@@ -240,6 +241,12 @@ func (r *servicenowResource) Schema(_ context.Context, _ resource.SchemaRequest,
 						},
 						"enable_metric_value_update": schema.BoolAttribute{
 							Description: "Whether to enable syncing metric value updates for this project.",
+							Optional:    true,
+							Computed:    true,
+							Default:     booldefault.StaticBool(false),
+						},
+						"enable_ticket_state_sync": schema.BoolAttribute{
+							Description: "Whether to enable syncing the ServiceNow ticket state back to InsightFinder for this project.",
 							Optional:    true,
 							Computed:    true,
 							Default:     booldefault.StaticBool(false),
@@ -896,16 +903,21 @@ func (r *servicenowResource) ImportState(ctx context.Context, req resource.Impor
 
 // projectConfigAttrTypes returns the attr.Type map for a projectConfigModel object.
 func projectConfigAttrTypes() attr.Type {
-	return types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"enable_ticket_creation":                    types.BoolType,
-			"enable_ticket_update":                      types.BoolType,
-			"enable_incident_consolidation_info_update": types.BoolType,
-			"enable_incident_resolve_update":            types.BoolType,
-			"enable_incident_field_sync":                types.BoolType,
-			"enable_metric_value_update":                types.BoolType,
-			"configuration_item":                        types.StringType,
-		},
+	return types.ObjectType{AttrTypes: projectConfigObjectAttrTypes()}
+}
+
+// projectConfigObjectAttrTypes returns the attribute types of a projectConfigModel object.
+// Shared by every site that builds a project_configs object so the shapes cannot drift.
+func projectConfigObjectAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"enable_ticket_creation":                    types.BoolType,
+		"enable_ticket_update":                      types.BoolType,
+		"enable_incident_consolidation_info_update": types.BoolType,
+		"enable_incident_resolve_update":            types.BoolType,
+		"enable_incident_field_sync":                types.BoolType,
+		"enable_metric_value_update":                types.BoolType,
+		"enable_ticket_state_sync":                  types.BoolType,
+		"configuration_item":                        types.StringType,
 	}
 }
 
@@ -929,6 +941,7 @@ func projectConfigsFromTF(ctx context.Context, m types.Map) (map[string]client.S
 			EnableIncidentResolveUpdate:           pc.EnableIncidentResolveUpdate.ValueBool(),
 			EnableIncidentFieldSync:               pc.EnableIncidentFieldSync.ValueBool(),
 			EnableMetricValueUpdate:               pc.EnableMetricValueUpdate.ValueBool(),
+			EnableTicketStateSync:                 pc.EnableTicketStateSync.ValueBool(),
 			ConfigurationItem:                     pc.ConfigurationItem.ValueString(),
 		}
 	}
@@ -939,15 +952,7 @@ func projectConfigsFromTF(ctx context.Context, m types.Map) (map[string]client.S
 // priorConfigs is the prior state map used to preserve "" vs null for configuration_item
 // when the API returns an empty string (API treats "" and null identically).
 func projectConfigsToTF(ctx context.Context, configs map[string]client.ServiceNowProjectConfig, priorConfigs types.Map) (types.Map, diag.Diagnostics) {
-	attrTypes := map[string]attr.Type{
-		"enable_ticket_creation":                    types.BoolType,
-		"enable_ticket_update":                      types.BoolType,
-		"enable_incident_consolidation_info_update": types.BoolType,
-		"enable_incident_resolve_update":            types.BoolType,
-		"enable_incident_field_sync":                types.BoolType,
-		"enable_metric_value_update":                types.BoolType,
-		"configuration_item":                        types.StringType,
-	}
+	attrTypes := projectConfigObjectAttrTypes()
 
 	var priorModels map[string]projectConfigModel
 	if !priorConfigs.IsNull() && !priorConfigs.IsUnknown() {
@@ -972,6 +977,7 @@ func projectConfigsToTF(ctx context.Context, configs map[string]client.ServiceNo
 			"enable_incident_resolve_update":            types.BoolValue(pc.EnableIncidentResolveUpdate),
 			"enable_incident_field_sync":                types.BoolValue(pc.EnableIncidentFieldSync),
 			"enable_metric_value_update":                types.BoolValue(pc.EnableMetricValueUpdate),
+			"enable_ticket_state_sync":                  types.BoolValue(pc.EnableTicketStateSync),
 			"configuration_item":                        configItem,
 		})
 		if d.HasError() {

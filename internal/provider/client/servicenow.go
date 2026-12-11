@@ -18,6 +18,7 @@ type ServiceNowProjectConfig struct {
 	EnableIncidentResolveUpdate           bool   `json:"enableIncidentResolveUpdate"`
 	EnableIncidentFieldSync               bool   `json:"enableIncidentFieldSync"`
 	EnableMetricValueUpdate               bool   `json:"enableMetricValueUpdate"`
+	EnableTicketStateSync                 bool   `json:"enableTicketStateSync"`
 	ConfigurationItem                     string `json:"configurationItem,omitempty"`
 }
 
@@ -92,6 +93,9 @@ func parseProjectConfigs(raw map[string]interface{}) map[string]ServiceNowProjec
 		}
 		if b, ok := pcMap["enableMetricValueUpdate"].(bool); ok {
 			pc.EnableMetricValueUpdate = b
+		}
+		if b, ok := pcMap["enableTicketStateSync"].(bool); ok {
+			pc.EnableTicketStateSync = b
 		}
 		if s, ok := pcMap["configurationItem"].(string); ok {
 			pc.ConfigurationItem = s

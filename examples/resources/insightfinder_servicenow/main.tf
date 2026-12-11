@@ -76,6 +76,7 @@ resource "insightfinder_servicenow" "full" {
       enable_incident_resolve_update            = true
       enable_incident_field_sync                = true
       enable_metric_value_update                = true
+      enable_ticket_state_sync                  = true
       configuration_item                        = "My-Server-CI"
     }
     "another-project" = {
@@ -85,6 +86,7 @@ resource "insightfinder_servicenow" "full" {
       enable_incident_resolve_update            = false
       enable_incident_field_sync                = false
       enable_metric_value_update                = false
+      enable_ticket_state_sync                  = false
       configuration_item                        = "Another-Server-CI"
     }
   }
