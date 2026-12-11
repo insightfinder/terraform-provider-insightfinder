@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.10] - 2026-12-11
+
+### Changed
+- **insightfinder_metric_project**: Removed the 1 to 600 range check on `log_to_metric_rolling_window_minutes`. Any value is now accepted (for example `1440` with a daily `sampling_interval`), and the backend decides whether it is valid.
+
 ## [1.12.9] - 2026-12-01
 
 ### Added
