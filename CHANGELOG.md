@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.10] - 2026-12-11
+
+### Added
+- **insightfinder_servicenow**: New `enable_ticket_state_sync` (Bool, Optional, Computed, default `false`) attribute on `project_configs`. Maps to the per-project `enableTicketStateSync` ServiceNow integration setting, which syncs the ServiceNow ticket state back to InsightFinder. Previously this field was not read or sent, so any apply dropped it for every project in `project_configs`.
+
 ## [1.12.9] - 2026-12-01
 
 ### Added
