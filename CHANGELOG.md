@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.11] - 2026-12-12
+
+### Changed
+- Re-release of 1.12.10 with no code changes. 1.12.10 was published on GitHub but was not picked up by the Terraform Registry, so `terraform init` could not find it. Use 1.12.11 to get `enable_ticket_state_sync` on `insightfinder_servicenow`.
+
 ## [1.12.10] - 2026-12-11
 
 ### Added
