@@ -83,6 +83,9 @@ type HealthViewKey struct {
 
 // CustomConsolidationRule represents one custom incident consolidation rule
 type CustomConsolidationRule struct {
+	// Pri runs the rule before all other consolidation algorithms when true. Omitted when false
+	// (the backend default) so backends without the field never receive it.
+	Pri               bool               `json:"pri,omitempty"`
 	ProjectEntries    []ProjectEntry     `json:"projectEntries"`
 	FieldCorrelations []FieldCorrelation `json:"fieldCorrelations"`
 }
@@ -171,8 +174,22 @@ type HealthViewSetting struct {
 	// DependencyConsolidationSetting configures dependency-based incident consolidation, carried
 	// as raw JSON: {"sn": bool, "lw": int64} (sn = enabled, lw = lookback window in milliseconds).
 	DependencyConsolidationSetting json.RawMessage `json:"dependencyConsolidationSetting,omitempty"`
-	SystemID                       string          `json:"systemId,omitempty"`
-	ID                             string          `json:"id,omitempty"`
+	// Components that component-level dampening / incident consolidation apply to. Empty means
+	// every component. nil in updates means "not managed" and keeps the fetched value.
+	ComponentLevelDampeningComponents             []string `json:"componentLevelDampeningComponents,omitempty"`
+	ComponentLevelIncidentConsolidationComponents []string `json:"componentLevelIncidentConsolidationComponents,omitempty"`
+	// EnableConsolidationForDampenedIncident lets dampened incidents act as consolidation
+	// primaries. The backend treats a missing value as true, so nil is never sent as false.
+	EnableConsolidationForDampenedIncident *bool `json:"enableConsolidationForDampenedIncident,omitempty"`
+	// EmailConfigPerProjectMap holds per-project email options keyed by project name.
+	EmailConfigPerProjectMap map[string]EmailConfigPerProject `json:"emailConfigPerProjectMap,omitempty"`
+	SystemID                 string                           `json:"systemId,omitempty"`
+	ID                       string                           `json:"id,omitempty"`
+}
+
+// EmailConfigPerProject represents per-project email notification options
+type EmailConfigPerProject struct {
+	SendMetricDescriptionForLogToMetricIncident bool `json:"sendMetricDescriptionForLogToMetricIncident"`
 }
 
 // ProjectLevelDampeningWindow represents a project-level dampening window entry
@@ -1000,6 +1017,19 @@ func (c *Client) SetHealthViewSetting(systemID string, updates *HealthViewSettin
 	}
 	if len(updates.DependencyConsolidationSetting) > 0 {
 		current.DependencyConsolidationSetting = updates.DependencyConsolidationSetting
+	}
+	// nil means the caller doesn't manage the field, so keep the fetched value
+	if updates.ComponentLevelDampeningComponents != nil {
+		current.ComponentLevelDampeningComponents = updates.ComponentLevelDampeningComponents
+	}
+	if updates.ComponentLevelIncidentConsolidationComponents != nil {
+		current.ComponentLevelIncidentConsolidationComponents = updates.ComponentLevelIncidentConsolidationComponents
+	}
+	if updates.EnableConsolidationForDampenedIncident != nil {
+		current.EnableConsolidationForDampenedIncident = updates.EnableConsolidationForDampenedIncident
+	}
+	if updates.EmailConfigPerProjectMap != nil {
+		current.EmailConfigPerProjectMap = updates.EmailConfigPerProjectMap
 	}
 	current.SystemID = systemID
 	current.ID = systemID

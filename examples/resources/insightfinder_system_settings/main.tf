@@ -171,6 +171,20 @@ resource "insightfinder_system_settings" "with_consolidation" {
     component_level_incident_consolidation = false
     enabled_consolidation_algorithms       = ["contentBased", "metricInstanceTimestamp", "consolidationCustom"]
 
+    # Limit component-level consolidation to these components (empty = every component)
+    component_level_incident_consolidation_components = ["checkout", "payments"]
+    component_level_dampening_components              = []
+
+    # Set to false to stop dampened incidents from absorbing other incidents
+    enable_consolidation_for_dampened_incident = true
+
+    # Per-project email options
+    email_config_per_project = {
+      "backend-metrics" = {
+        send_metric_description_for_log_to_metric_incident = true
+      }
+    }
+
     # Maximum delay before a notification must be sent regardless of dampening
     max_notification_delay_tolerance = 10800000
 
@@ -212,6 +226,8 @@ resource "insightfinder_system_settings" "with_consolidation" {
     # Custom rules that consolidate incidents from specific projects when conditions match
     custom_consolidation_rules = [
       {
+        # Run this rule before all other consolidation algorithms
+        priority = true
         project_entries = [
           {
             project_name = "frontend-logs"

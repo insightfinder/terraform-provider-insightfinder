@@ -558,6 +558,110 @@ func TestSetHealthViewSetting(t *testing.T) {
 	}
 }
 
+// TestSetHealthViewSetting_PreservesNewerFields checks that fields added to healthviewsetting
+// survive the GET-all → POST-all round-trip for every system. A field missing from the struct
+// would be stripped from all systems on any update, not just the managed one.
+func TestSetHealthViewSetting_PreservesNewerFields(t *testing.T) {
+	entry := func(id string) string {
+		return `{
+			"key": {"systemPartitionKey": {"userName": "test_user","systemName": "` + id + `","envName": "All"},"replay": false},
+			"componentLevelDampeningComponents": ["db"],
+			"componentLevelIncidentConsolidationComponents": ["web", "api"],
+			"enableConsolidationForDampenedIncident": false,
+			"emailConfigPerProjectMap": {"p1": {"sendMetricDescriptionForLogToMetricIncident": true}},
+			"customConsolidationRules": [{"pri": true, "projectEntries": [], "fieldCorrelations": []}]
+		}`
+	}
+	getResponse := `{"sys-managed": ` + entry("sys-managed") + `, "sys-other": ` + entry("sys-other") + `}`
+
+	enable := true
+	tests := []struct {
+		name    string
+		updates *HealthViewSetting
+		// expected values for sys-managed; sys-other must always keep the fetched values
+		wantDampening []string
+		wantEnable    bool
+		wantEmail     bool
+		wantPri       bool
+	}{
+		{
+			name: "unmanaged fields keep fetched values",
+			updates: &HealthViewSetting{
+				AssignmentMap:            map[string]any{},
+				CustomConsolidationRules: []CustomConsolidationRule{{Pri: true}},
+			},
+			wantDampening: []string{"db"},
+			wantEnable:    false,
+			wantEmail:     true,
+			wantPri:       true,
+		},
+		{
+			name: "managed fields are applied",
+			updates: &HealthViewSetting{
+				AssignmentMap:                          map[string]any{},
+				ComponentLevelDampeningComponents:      []string{"cache"},
+				EnableConsolidationForDampenedIncident: &enable,
+				EmailConfigPerProjectMap:               map[string]EmailConfigPerProject{"p1": {}},
+				CustomConsolidationRules:               []CustomConsolidationRule{{Pri: false}},
+			},
+			wantDampening: []string{"cache"},
+			wantEnable:    true,
+			wantEmail:     false,
+			wantPri:       false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var posted []HealthViewSetting
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "GET" {
+					_, _ = w.Write([]byte(getResponse))
+					return
+				}
+				if err := r.ParseForm(); err != nil {
+					t.Fatalf("Failed to parse form: %v", err)
+				}
+				if err := json.Unmarshal([]byte(r.FormValue("settings")), &posted); err != nil {
+					t.Fatalf("settings is not valid JSON array: %v", err)
+				}
+				_, _ = w.Write([]byte(`{"success": true}`))
+			}))
+			defer server.Close()
+
+			c, _ := NewClient(server.URL, "test_user", "test_key")
+			if err := c.SetHealthViewSetting("sys-managed", tt.updates); err != nil {
+				t.Fatalf("Unexpected error: %v", err)
+			}
+
+			if len(posted) != 2 {
+				t.Fatalf("Expected 2 systems posted, got %d", len(posted))
+			}
+			for _, s := range posted {
+				wantDampening, wantEnable, wantEmail, wantPri := []string{"db"}, false, true, true
+				if s.SystemID == "sys-managed" {
+					wantDampening, wantEnable, wantEmail, wantPri = tt.wantDampening, tt.wantEnable, tt.wantEmail, tt.wantPri
+				}
+				if len(s.ComponentLevelDampeningComponents) != len(wantDampening) || s.ComponentLevelDampeningComponents[0] != wantDampening[0] {
+					t.Errorf("%s: componentLevelDampeningComponents = %v, want %v", s.SystemID, s.ComponentLevelDampeningComponents, wantDampening)
+				}
+				if len(s.ComponentLevelIncidentConsolidationComponents) != 2 {
+					t.Errorf("%s: componentLevelIncidentConsolidationComponents = %v, want [web api]", s.SystemID, s.ComponentLevelIncidentConsolidationComponents)
+				}
+				if s.EnableConsolidationForDampenedIncident == nil || *s.EnableConsolidationForDampenedIncident != wantEnable {
+					t.Errorf("%s: enableConsolidationForDampenedIncident = %v, want %v", s.SystemID, s.EnableConsolidationForDampenedIncident, wantEnable)
+				}
+				if got := s.EmailConfigPerProjectMap["p1"].SendMetricDescriptionForLogToMetricIncident; got != wantEmail {
+					t.Errorf("%s: emailConfigPerProjectMap.p1 = %v, want %v", s.SystemID, got, wantEmail)
+				}
+				if len(s.CustomConsolidationRules) != 1 || s.CustomConsolidationRules[0].Pri != wantPri {
+					t.Errorf("%s: customConsolidationRules = %+v, want pri=%v", s.SystemID, s.CustomConsolidationRules, wantPri)
+				}
+			}
+		})
+	}
+}
+
 // ---- SatelliteSystemSetToList ----
 
 func TestSatelliteSystemSetToList(t *testing.T) {
@@ -607,12 +711,12 @@ func TestSatelliteSystemSetToList_Empty(t *testing.T) {
 
 func TestGetSystemDownSetting(t *testing.T) {
 	tests := []struct {
-		name         string
-		systemID     string
-		statusCode   int
-		responseBody string
-		expectError  bool
-		expectNil    bool
+		name           string
+		systemID       string
+		statusCode     int
+		responseBody   string
+		expectError    bool
+		expectNil      bool
 		expectedEnable bool
 	}{
 		{
@@ -957,13 +1061,13 @@ func TestSetInsightsReportSetting(t *testing.T) {
 
 func TestGetInstanceDownSetting(t *testing.T) {
 	tests := []struct {
-		name            string
-		projectName     string
-		statusCode      int
-		responseBody    string
-		expectError     bool
-		expectNil       bool
-		expectedEnable  bool
+		name           string
+		projectName    string
+		statusCode     int
+		responseBody   string
+		expectError    bool
+		expectNil      bool
+		expectedEnable bool
 	}{
 		{
 			name:        "successful get",
