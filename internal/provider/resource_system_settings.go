@@ -10,12 +10,16 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/float64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -123,21 +127,25 @@ type notificationsSettingsModel struct {
 	ComponentLevelDampening             types.Bool    `tfsdk:"component_level_dampening"`
 	EnabledConsolidationAlgorithms      types.List    `tfsdk:"enabled_consolidation_algorithms"`
 	// New notification settings
-	SystemDownNotification              *systemDownNotificationModel        `tfsdk:"system_down_notification"`
-	DailyReportNotification             *insightsReportNotificationModel    `tfsdk:"daily_report_notification"`
-	WeeklyReportNotification            *insightsReportNotificationModel    `tfsdk:"weekly_report_notification"`
-	InstanceDownNotification            []instanceDownNotificationModel     `tfsdk:"instance_down_notification"`
-	ProjectLevelDampeningWindows        []projectLevelDampeningWindowModel  `tfsdk:"project_level_dampening_windows"`
-	ProjectLevelDampeningPeriods        []projectLevelDampeningPeriodModel  `tfsdk:"project_level_dampening_periods"`
-	MaxNotificationDelayTolerance       types.Int64                         `tfsdk:"max_notification_delay_tolerance"`
-	CustomConsolidationRules            []customConsolidationRuleModel      `tfsdk:"custom_consolidation_rules"`
-	MetricLogConsolidationConfigs       []metricLogConsolidationConfigModel `tfsdk:"metric_log_consolidation_configs"`
-	MetricCoOccurrenceBufferMs          types.Int64                         `tfsdk:"metric_co_occurrence_buffer_ms"`
-	LocalKbSensitivities                types.String                        `tfsdk:"local_kb_sensitivities"`
-	AnomalyScoreNotificationMinDelta    types.Int64                         `tfsdk:"anomaly_score_notification_min_delta"`
-	AnomalyScoreNotificationSensitivity types.String                        `tfsdk:"anomaly_score_notification_sensitivity"`
-	NotificationDelayConfig             types.String                        `tfsdk:"notification_delay_config"`
-	DependencyConsolidationSetting      types.String                        `tfsdk:"dependency_consolidation_setting"`
+	SystemDownNotification                        *systemDownNotificationModel        `tfsdk:"system_down_notification"`
+	DailyReportNotification                       *insightsReportNotificationModel    `tfsdk:"daily_report_notification"`
+	WeeklyReportNotification                      *insightsReportNotificationModel    `tfsdk:"weekly_report_notification"`
+	InstanceDownNotification                      []instanceDownNotificationModel     `tfsdk:"instance_down_notification"`
+	ProjectLevelDampeningWindows                  []projectLevelDampeningWindowModel  `tfsdk:"project_level_dampening_windows"`
+	ProjectLevelDampeningPeriods                  []projectLevelDampeningPeriodModel  `tfsdk:"project_level_dampening_periods"`
+	MaxNotificationDelayTolerance                 types.Int64                         `tfsdk:"max_notification_delay_tolerance"`
+	CustomConsolidationRules                      []customConsolidationRuleModel      `tfsdk:"custom_consolidation_rules"`
+	MetricLogConsolidationConfigs                 []metricLogConsolidationConfigModel `tfsdk:"metric_log_consolidation_configs"`
+	MetricCoOccurrenceBufferMs                    types.Int64                         `tfsdk:"metric_co_occurrence_buffer_ms"`
+	LocalKbSensitivities                          types.String                        `tfsdk:"local_kb_sensitivities"`
+	AnomalyScoreNotificationMinDelta              types.Int64                         `tfsdk:"anomaly_score_notification_min_delta"`
+	AnomalyScoreNotificationSensitivity           types.String                        `tfsdk:"anomaly_score_notification_sensitivity"`
+	NotificationDelayConfig                       types.String                        `tfsdk:"notification_delay_config"`
+	DependencyConsolidationSetting                types.String                        `tfsdk:"dependency_consolidation_setting"`
+	ComponentLevelDampeningComponents             types.List                          `tfsdk:"component_level_dampening_components"`
+	ComponentLevelIncidentConsolidationComponents types.List                          `tfsdk:"component_level_incident_consolidation_components"`
+	EnableConsolidationForDampenedIncident        types.Bool                          `tfsdk:"enable_consolidation_for_dampened_incident"`
+	EmailConfigPerProject                         types.Map                           `tfsdk:"email_config_per_project"`
 }
 
 // systemDownNotificationModel holds system down notification settings
@@ -206,8 +214,14 @@ type fieldCorrelationModel struct {
 
 // customConsolidationRuleModel holds one custom incident consolidation rule
 type customConsolidationRuleModel struct {
+	Priority          types.Bool              `tfsdk:"priority"`
 	ProjectEntries    []projectEntryModel     `tfsdk:"project_entries"`
 	FieldCorrelations []fieldCorrelationModel `tfsdk:"field_correlations"`
+}
+
+// emailConfigPerProjectModel holds per-project email notification options
+type emailConfigPerProjectModel struct {
+	SendMetricDescriptionForLogToMetricIncident types.Bool `tfsdk:"send_metric_description_for_log_to_metric_incident"`
 }
 
 // metricLogConsolidationConfigModel holds a metric-to-log project consolidation mapping
@@ -615,6 +629,24 @@ func (r *systemSettingsResource) Schema(_ context.Context, _ resource.SchemaRequ
 							boolplanmodifier.UseStateForUnknown(),
 						},
 					},
+					"component_level_dampening_components": schema.ListAttribute{
+						Description: "Components that component-level dampening applies to when component_level_dampening is enabled. An empty list applies it to every component.",
+						ElementType: types.StringType,
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.List{
+							listplanmodifier.UseStateForUnknown(),
+						},
+					},
+					"component_level_incident_consolidation_components": schema.ListAttribute{
+						Description: "Components that component-level incident consolidation applies to when component_level_incident_consolidation is enabled. An empty list applies it to every component.",
+						ElementType: types.StringType,
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.List{
+							listplanmodifier.UseStateForUnknown(),
+						},
+					},
 					"enabled_consolidation_algorithms": schema.ListAttribute{
 						Description: "List of consolidation algorithms to enable (e.g. [\"derivedIncidents\", \"rcaChain\", \"contentBased\", \"metricInstanceTimestamp\"]).",
 						ElementType: types.StringType,
@@ -858,12 +890,44 @@ func (r *systemSettingsResource) Schema(_ context.Context, _ resource.SchemaRequ
 							stringplanmodifier.UseStateForUnknown(),
 						},
 					},
+					"enable_consolidation_for_dampened_incident": schema.BoolAttribute{
+						Description: "Allow dampened incidents to consolidate other incidents as primaries. When false, dampened incidents are excluded as consolidation primaries and their secondaries are re-consolidated. The backend default is true.",
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.Bool{
+							boolplanmodifier.UseStateForUnknown(),
+						},
+					},
+					"email_config_per_project": schema.MapNestedAttribute{
+						Description: "Per-project email notification options, keyed by project name.",
+						Optional:    true,
+						Computed:    true,
+						PlanModifiers: []planmodifier.Map{
+							mapplanmodifier.UseStateForUnknown(),
+						},
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"send_metric_description_for_log_to_metric_incident": schema.BoolAttribute{
+									Description: "Include the metric description in emails for log-to-metric incidents of this project.",
+									Optional:    true,
+									Computed:    true,
+									Default:     booldefault.StaticBool(false),
+								},
+							},
+						},
+					},
 					"custom_consolidation_rules": schema.ListNestedAttribute{
 						Description: "Custom incident consolidation rules.",
 						Optional:    true,
 						Computed:    true,
 						NestedObject: schema.NestedAttributeObject{
 							Attributes: map[string]schema.Attribute{
+								"priority": schema.BoolAttribute{
+									Description: "Run this rule before all other consolidation algorithms so it claims incidents first. Priority rules run in list order. When false, the rule runs at the normal custom consolidation step.",
+									Optional:    true,
+									Computed:    true,
+									Default:     booldefault.StaticBool(false),
+								},
 								"project_entries": schema.ListNestedAttribute{
 									Description: "Projects and their matching conditions for this consolidation rule.",
 									Optional:    true,
@@ -1290,7 +1354,7 @@ func (r *systemSettingsResource) applyKnowledgebaseSettings(_ context.Context, s
 }
 
 // applyNotificationsSettings writes notifications settings to the API
-func (r *systemSettingsResource) applyNotificationsSettings(_ context.Context, systemID string, m *notificationsSettingsModel) error {
+func (r *systemSettingsResource) applyNotificationsSettings(ctx context.Context, systemID string, m *notificationsSettingsModel) error {
 	updates := &client.HealthViewSetting{
 		Order:                               m.Order.ValueInt64(),
 		HideFlag:                            m.HideFlag.ValueBool(),
@@ -1342,6 +1406,23 @@ func (r *systemSettingsResource) applyNotificationsSettings(_ context.Context, s
 		}
 		updates.DependencyConsolidationSetting = json.RawMessage(v)
 	}
+
+	// Unknown values (left out of config on create) stay nil so the fetched value is kept
+	if l := m.ComponentLevelDampeningComponents; !l.IsNull() && !l.IsUnknown() {
+		updates.ComponentLevelDampeningComponents = typesListToStrings(l)
+	}
+	if l := m.ComponentLevelIncidentConsolidationComponents; !l.IsNull() && !l.IsUnknown() {
+		updates.ComponentLevelIncidentConsolidationComponents = typesListToStrings(l)
+	}
+	if b := m.EnableConsolidationForDampenedIncident; !b.IsNull() && !b.IsUnknown() {
+		v := b.ValueBool()
+		updates.EnableConsolidationForDampenedIncident = &v
+	}
+	emailConfigs, diags := emailConfigPerProjectFromTF(ctx, m.EmailConfigPerProject)
+	if diags.HasError() {
+		return fmt.Errorf("invalid email_config_per_project: %v", diags.Errors())
+	}
+	updates.EmailConfigPerProjectMap = emailConfigs
 
 	if v := m.IncidentCountThreshold.ValueString(); v != "" && v != "null" {
 		var ict map[string]int64
@@ -1432,6 +1513,7 @@ func (r *systemSettingsResource) applyNotificationsSettings(_ context.Context, s
 			})
 		}
 		rules = append(rules, client.CustomConsolidationRule{
+			Pri:               rule.Priority.ValueBool(),
 			ProjectEntries:    entries,
 			FieldCorrelations: corrs,
 		})
@@ -1559,7 +1641,7 @@ func (r *systemSettingsResource) applyFeedbackLearningSetting(_ context.Context,
 }
 
 // readIntoModel reads the current state from the API and populates the model
-func (r *systemSettingsResource) readIntoModel(_ context.Context, systemID string, m *systemSettingsResourceModel) error {
+func (r *systemSettingsResource) readIntoModel(ctx context.Context, systemID string, m *systemSettingsResourceModel) error {
 	if m.KnowledgebaseSettings != nil {
 		kbSetting, err := r.client.GetGlobalKBSetting(systemID)
 		if err != nil {
@@ -1721,6 +1803,20 @@ func (r *systemSettingsResource) readIntoModel(_ context.Context, systemID strin
 				m.NotificationsSettings.DependencyConsolidationSetting = types.StringValue(apiDCS)
 			}
 
+			m.NotificationsSettings.ComponentLevelDampeningComponents = stringsToTypesList(hvSetting.ComponentLevelDampeningComponents)
+			m.NotificationsSettings.ComponentLevelIncidentConsolidationComponents = stringsToTypesList(hvSetting.ComponentLevelIncidentConsolidationComponents)
+			// The backend treats a missing value as true
+			enableDampenedConsolidation := true
+			if hvSetting.EnableConsolidationForDampenedIncident != nil {
+				enableDampenedConsolidation = *hvSetting.EnableConsolidationForDampenedIncident
+			}
+			m.NotificationsSettings.EnableConsolidationForDampenedIncident = types.BoolValue(enableDampenedConsolidation)
+			emailConfigs, diags := emailConfigPerProjectToTF(ctx, hvSetting.EmailConfigPerProjectMap)
+			if diags.HasError() {
+				return fmt.Errorf("failed to convert email_config_per_project: %v", diags.Errors())
+			}
+			m.NotificationsSettings.EmailConfigPerProject = emailConfigs
+
 			// Custom consolidation rules
 			newRules := make([]customConsolidationRuleModel, 0, len(hvSetting.CustomConsolidationRules))
 			for _, rule := range hvSetting.CustomConsolidationRules {
@@ -1762,6 +1858,7 @@ func (r *systemSettingsResource) readIntoModel(_ context.Context, systemID strin
 					})
 				}
 				newRules = append(newRules, customConsolidationRuleModel{
+					Priority:          types.BoolValue(rule.Pri),
 					ProjectEntries:    entries,
 					FieldCorrelations: corrs,
 				})
@@ -1904,6 +2001,44 @@ func stringsToTypesList(strs []string) types.List {
 		vals[i] = types.StringValue(s)
 	}
 	return types.ListValueMust(types.StringType, vals)
+}
+
+// emailConfigPerProjectObjectType is the element type of email_config_per_project.
+func emailConfigPerProjectObjectType() types.ObjectType {
+	return types.ObjectType{AttrTypes: map[string]attr.Type{
+		"send_metric_description_for_log_to_metric_incident": types.BoolType,
+	}}
+}
+
+// emailConfigPerProjectToTF converts the API per-project email options into a Terraform map.
+func emailConfigPerProjectToTF(ctx context.Context, configs map[string]client.EmailConfigPerProject) (types.Map, diag.Diagnostics) {
+	models := make(map[string]emailConfigPerProjectModel, len(configs))
+	for project, c := range configs {
+		models[project] = emailConfigPerProjectModel{
+			SendMetricDescriptionForLogToMetricIncident: types.BoolValue(c.SendMetricDescriptionForLogToMetricIncident),
+		}
+	}
+	return types.MapValueFrom(ctx, emailConfigPerProjectObjectType(), models)
+}
+
+// emailConfigPerProjectFromTF converts email_config_per_project into the API shape. A null or
+// unknown map returns nil, which tells the client to keep the fetched value.
+func emailConfigPerProjectFromTF(ctx context.Context, m types.Map) (map[string]client.EmailConfigPerProject, diag.Diagnostics) {
+	if m.IsNull() || m.IsUnknown() {
+		return nil, nil
+	}
+	var models map[string]emailConfigPerProjectModel
+	diags := m.ElementsAs(ctx, &models, false)
+	if diags.HasError() {
+		return nil, diags
+	}
+	configs := make(map[string]client.EmailConfigPerProject, len(models))
+	for project, mdl := range models {
+		configs[project] = client.EmailConfigPerProject{
+			SendMetricDescriptionForLogToMetricIncident: mdl.SendMetricDescriptionForLogToMetricIncident.ValueBool(),
+		}
+	}
+	return configs, nil
 }
 
 // typesListToStrings converts a types.List of string elements to a Go []string.

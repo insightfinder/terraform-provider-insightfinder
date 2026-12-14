@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.12] - 2026-12-14
+
+### Added
+- **insightfinder_system_settings**: New `component_level_dampening_components` and `component_level_incident_consolidation_components` (List of String, Optional, Computed) attributes on `notifications_settings`. They limit component-level dampening and component-level incident consolidation to the listed components (an empty list means every component). Map to `componentLevelDampeningComponents` and `componentLevelIncidentConsolidationComponents` in the health view setting, which were not read or sent before.
+- **insightfinder_system_settings**: New `enable_consolidation_for_dampened_incident` (Bool, Optional, Computed) attribute on `notifications_settings`. When `false`, dampened incidents can no longer act as consolidation primaries. Maps to `enableConsolidationForDampenedIncident`. Left out of config, the server value is kept (the backend default is `true`).
+- **insightfinder_system_settings**: New `email_config_per_project` (Map of Attributes, Optional, Computed) attribute on `notifications_settings`, keyed by project name, with `send_metric_description_for_log_to_metric_incident` (Bool, default `false`). Maps to `emailConfigPerProjectMap`, which was not read or sent before.
+- **insightfinder_system_settings**: New `priority` (Bool, Optional, Computed, default `false`) attribute on `notifications_settings.custom_consolidation_rules`. When `true`, the rule runs before all other consolidation algorithms. Maps to the per-rule `pri` field, which was not read or sent before.
+
+### Fixed
+- **insightfinder_system_settings**: Applying `notifications_settings` no longer resets the fields above on other systems. The health view API is updated by sending back the settings for every system of the account, and these fields were missing from the client struct, so any apply cleared them on all systems, not just the managed one.
+
 ## [1.12.11] - 2026-12-12
 
 ### Changed

@@ -280,10 +280,26 @@ resource "insightfinder_system_settings" "with_consolidation" {
     component_level_incident_consolidation = false
     enabled_consolidation_algorithms       = ["contentBased", "metricInstanceTimestamp", "consolidationCustom"]
 
+    # Limit component-level consolidation to these components (empty = every component)
+    component_level_incident_consolidation_components = ["checkout", "payments"]
+    component_level_dampening_components              = []
+
+    # Set to false to stop dampened incidents from absorbing other incidents
+    enable_consolidation_for_dampened_incident = true
+
+    # Per-project email options
+    email_config_per_project = {
+      "backend-metrics" = {
+        send_metric_description_for_log_to_metric_incident = true
+      }
+    }
+
     max_notification_delay_tolerance = 10800000
 
     custom_consolidation_rules = [
       {
+        # Run this rule before all other consolidation algorithms
+        priority = true
         project_entries = [
           {
             project_name = "frontend-logs"
@@ -572,7 +588,18 @@ Unless stated otherwise below, attributes are Optional and Computed. The health 
 |-----------|------|-------------|
 | `component_level_incident_consolidation` | Boolean | Enable component-level incident consolidation. When enabled, incidents from different components are consolidated before alerting. Maps to `componentLevelIncidentConsolidation` in the health view API. |
 | `component_level_dampening` | Boolean | Enable component-level dampening. Maps to `componentLevelDampening` in the health view API. |
+| `component_level_incident_consolidation_components` | List of String | Components that component-level incident consolidation applies to when `component_level_incident_consolidation` is enabled. An empty list applies it to every component. Maps to `componentLevelIncidentConsolidationComponents`. |
+| `component_level_dampening_components` | List of String | Components that component-level dampening applies to when `component_level_dampening` is enabled. An empty list applies it to every component. Maps to `componentLevelDampeningComponents`. |
+| `enable_consolidation_for_dampened_incident` | Boolean | Allow dampened incidents to consolidate other incidents as primaries. When `false`, dampened incidents are excluded as consolidation primaries and their secondaries are re-consolidated. The backend default is `true`. Maps to `enableConsolidationForDampenedIncident`. |
 | `enabled_consolidation_algorithms` | List of String | Consolidation algorithms to apply. Supported values: `"derivedIncidents"`, `"rcaChain"`, `"contentBased"`, `"metricInstanceTimestamp"`, `"consolidationCustom"` (not validated by the provider). Example: `["derivedIncidents", "rcaChain", "contentBased", "metricInstanceTimestamp"]`. |
+
+#### Email Config Per Project
+
+`email_config_per_project` (Map of Attributes, Optional, Computed) — per-project email notification options, keyed by project name. Maps to `emailConfigPerProjectMap`. When left out of config, the value already on the server is kept.
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `send_metric_description_for_log_to_metric_incident` | Boolean (Optional, Computed, default `false`) | Include the metric description in emails for log-to-metric incidents of this project. Maps to `sendMetricDescriptionForLogToMetricIncident`. |
 
 #### System Down Notification
 
@@ -672,7 +699,11 @@ Unless stated otherwise below, attributes are Optional and Computed. The health 
 
 #### Custom Consolidation Rules
 
-`custom_consolidation_rules` (List of Attributes, Optional, Computed) — a list of custom incident consolidation rules. When `consolidationCustom` is included in `enabled_consolidation_algorithms`, these rules control which incidents from different projects are consolidated into a single notification. Each rule has two sub-blocks:
+`custom_consolidation_rules` (List of Attributes, Optional, Computed) — a list of custom incident consolidation rules. When `consolidationCustom` is included in `enabled_consolidation_algorithms`, these rules control which incidents from different projects are consolidated into a single notification. Each rule has a `priority` flag and two sub-blocks:
+
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `priority` | Boolean (Optional, Computed, default `false`) | Run this rule before all other consolidation algorithms so it claims incidents first. Priority rules run in list order. When `false`, the rule runs at the normal custom consolidation step. Maps to `pri`. |
 
 **`project_entries`** (List of Attributes, Optional) — projects and their keyword/field matching conditions:
 
