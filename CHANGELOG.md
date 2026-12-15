@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.13] - 2026-12-15
+
+### Added
+- **insightfinder_project**: New `incident_resolution_setting` (Attributes, Optional, Computed) attribute with `enabled`, `core_id_path`, `core_status_path`, `active_status`, `resolved_status` and `lookback_window_mins` (all required when the block is set). Maps to `incidentResolutionSetting` in the project settings, which was not read or sent before. When omitted, the current server value is kept.
+
+### Fixed
+- **insightfinder_project**: `terraform import` now works. The import only set `id`, so the follow-up read looked the project up with an empty `project_name` and failed with HTTP 400.
+
 ## [1.12.12] - 2026-12-14
 
 ### Added

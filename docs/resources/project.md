@@ -419,6 +419,25 @@ resource "insightfinder_project" "loki_logs" {
     suggestedPriorityCap      = "5"
   })
   ```
+- `incident_resolution_setting` (Attributes, Optional, Computed) Automatic incident resolution. Incoming events are matched to open incidents by the value at `core_id_path`; when the value at `core_status_path` equals `resolved_status`, the matching incident found within `lookback_window_mins` is resolved. Maps to `incidentResolutionSetting`. When omitted, the current server value is kept. All nested attributes are required when the block is set:
+  - `enabled` (Boolean) Whether automatic incident resolution is enabled.
+  - `core_id_path` (String) JSON path of the field that identifies an incident (e.g. `alert->core->id`).
+  - `core_status_path` (String) JSON path of the status field (e.g. `alert->core->status`).
+  - `active_status` (String) Status value that marks an incident as active.
+  - `resolved_status` (String) Status value that marks an incident as resolved.
+  - `lookback_window_mins` (Number) How far back, in minutes, to search for the matching open incident.
+
+  Example:
+  ```hcl
+  incident_resolution_setting = {
+    enabled              = true
+    core_id_path         = "alert->core->id"
+    core_status_path     = "alert->core->status"
+    active_status        = "active"
+    resolved_status      = "resolved"
+    lookback_window_mins = 240
+  }
+  ```
 
 #### Log Settings
 

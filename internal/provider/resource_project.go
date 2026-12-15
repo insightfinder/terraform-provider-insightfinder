@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -182,6 +183,7 @@ type projectResourceModel struct {
 	IncidentPriorityByAnomalyScoreSetting types.String `tfsdk:"incident_priority_by_anomaly_score_setting"`
 	IncidentPriorityCapSetting            types.String `tfsdk:"incident_priority_cap_setting"`
 	CustomSetting                         types.String `tfsdk:"custom_setting"`
+	IncidentResolutionSetting             types.Object `tfsdk:"incident_resolution_setting"`
 }
 
 type holidaySettingModel struct {
@@ -224,6 +226,75 @@ type projectServiceNowSettingsModel struct {
 	AdditionalFields     types.List   `tfsdk:"additional_fields"`
 	ComponentNameRule    types.String `tfsdk:"component_name_rule"`
 	ServiceNowImportFlag types.Bool   `tfsdk:"service_now_import_flag"`
+}
+
+// incidentResolutionSettingAttrTypes maps the incident_resolution_setting attributes to their types.
+var incidentResolutionSettingAttrTypes = map[string]attr.Type{
+	"enabled":              types.BoolType,
+	"core_id_path":         types.StringType,
+	"core_status_path":     types.StringType,
+	"active_status":        types.StringType,
+	"resolved_status":      types.StringType,
+	"lookback_window_mins": types.Int64Type,
+}
+
+// incidentResolutionSettingToAPI converts the incident_resolution_setting object into the
+// incidentResolutionSetting payload expected by the watch-tower-setting API.
+func incidentResolutionSettingToAPI(obj types.Object) map[string]interface{} {
+	attrs := obj.Attributes()
+	out := map[string]interface{}{}
+	if v, ok := attrs["enabled"].(types.Bool); ok && !v.IsNull() && !v.IsUnknown() {
+		out["enabled"] = v.ValueBool()
+	}
+	for tfKey, apiKey := range map[string]string{
+		"core_id_path":     "coreIdPath",
+		"core_status_path": "coreStatusPath",
+		"active_status":    "activeStatus",
+		"resolved_status":  "resolvedStatus",
+	} {
+		if v, ok := attrs[tfKey].(types.String); ok && !v.IsNull() && !v.IsUnknown() {
+			out[apiKey] = v.ValueString()
+		}
+	}
+	if v, ok := attrs["lookback_window_mins"].(types.Int64); ok && !v.IsNull() && !v.IsUnknown() {
+		out["lookbackWindowMins"] = int(v.ValueInt64())
+	}
+	return out
+}
+
+// incidentResolutionSettingFromAPI builds the incident_resolution_setting object from the
+// incidentResolutionSetting value in the project settings. Returns null when absent.
+func incidentResolutionSettingFromAPI(settings map[string]interface{}) types.Object {
+	raw, ok := settings["incidentResolutionSetting"].(map[string]interface{})
+	if !ok {
+		return types.ObjectNull(incidentResolutionSettingAttrTypes)
+	}
+	str := func(key string) attr.Value {
+		if v, ok := raw[key].(string); ok {
+			return types.StringValue(v)
+		}
+		return types.StringNull()
+	}
+	enabled := types.BoolNull()
+	if v, ok := raw["enabled"].(bool); ok {
+		enabled = types.BoolValue(v)
+	}
+	lookback := types.Int64Null()
+	if v, ok := raw["lookbackWindowMins"].(float64); ok {
+		lookback = types.Int64Value(int64(v))
+	}
+	obj, diags := types.ObjectValue(incidentResolutionSettingAttrTypes, map[string]attr.Value{
+		"enabled":              enabled,
+		"core_id_path":         str("coreIdPath"),
+		"core_status_path":     str("coreStatusPath"),
+		"active_status":        str("activeStatus"),
+		"resolved_status":      str("resolvedStatus"),
+		"lookback_window_mins": lookback,
+	})
+	if diags.HasError() {
+		return types.ObjectNull(incidentResolutionSettingAttrTypes)
+	}
+	return obj
 }
 
 type l2mDerivedValueModel struct {
@@ -1099,6 +1170,40 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Optional:    true,
 				Computed:    true,
 			},
+			"incident_resolution_setting": schema.SingleNestedAttribute{
+				Description: "Automatic incident resolution settings. Incoming events are matched to open incidents by the value at core_id_path; when the value at core_status_path equals resolved_status the matching incident (within lookback_window_mins) is resolved. When omitted, the current value is read from the server and left unchanged.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Object{
+					objectplanmodifier.UseStateForUnknown(),
+				},
+				Attributes: map[string]schema.Attribute{
+					"enabled": schema.BoolAttribute{
+						Description: "Whether automatic incident resolution is enabled.",
+						Required:    true,
+					},
+					"core_id_path": schema.StringAttribute{
+						Description: "JSON path of the field that identifies an incident (e.g. 'alert->core->id').",
+						Required:    true,
+					},
+					"core_status_path": schema.StringAttribute{
+						Description: "JSON path of the status field (e.g. 'alert->core->status').",
+						Required:    true,
+					},
+					"active_status": schema.StringAttribute{
+						Description: "Status value that marks an incident as active (e.g. 'active').",
+						Required:    true,
+					},
+					"resolved_status": schema.StringAttribute{
+						Description: "Status value that marks an incident as resolved (e.g. 'resolved').",
+						Required:    true,
+					},
+					"lookback_window_mins": schema.Int64Attribute{
+						Description: "How far back, in minutes, to search for the matching open incident.",
+						Required:    true,
+					},
+				},
+			},
 			"l2m_settings": schema.SetNestedAttribute{
 				Description: "Log-to-metric settings. Each entry maps this log project to a target metric project.",
 				Optional:    true,
@@ -1722,6 +1827,9 @@ func populateSettings(plan *projectResourceModel) map[string]interface{} {
 			s["customSetting"] = parsed
 		}
 	}
+	if !plan.IncidentResolutionSetting.IsNull() && !plan.IncidentResolutionSetting.IsUnknown() {
+		s["incidentResolutionSetting"] = incidentResolutionSettingToAPI(plan.IncidentResolutionSetting)
+	}
 
 	return s
 }
@@ -2014,6 +2122,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		plan.IncidentPriorityByAnomalyScoreSetting = getJSONString("incidentPriorityByAnomalyScoreSetting")
 		plan.IncidentPriorityCapSetting = getJSONString("incidentPriorityCapSetting")
 		plan.CustomSetting = getJSONString("customSetting")
+		plan.IncidentResolutionSetting = incidentResolutionSettingFromAPI(settings)
 	}
 
 	// Always preserve config values over API values for fields explicitly set by user
@@ -2338,6 +2447,9 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 	if !config.CustomSetting.IsNull() {
 		plan.CustomSetting = config.CustomSetting
+	}
+	if !config.IncidentResolutionSetting.IsNull() {
+		plan.IncidentResolutionSetting = config.IncidentResolutionSetting
 	}
 
 	// Process log_label_settings if provided - each setting must be applied individually
@@ -2936,6 +3048,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	state.IncidentPriorityByAnomalyScoreSetting = getJSONString("incidentPriorityByAnomalyScoreSetting")
 	state.IncidentPriorityCapSetting = getJSONString("incidentPriorityCapSetting")
 	state.CustomSetting = getJSONString("customSetting")
+	state.IncidentResolutionSetting = incidentResolutionSettingFromAPI(settings)
 
 	// Read log label settings from API
 	logLabels, err := r.client.GetLogLabels(state.ProjectName.ValueString(), r.client.Username)
@@ -3509,6 +3622,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		plan.IncidentPriorityByAnomalyScoreSetting = getJSONString("incidentPriorityByAnomalyScoreSetting")
 		plan.IncidentPriorityCapSetting = getJSONString("incidentPriorityCapSetting")
 		plan.CustomSetting = getJSONString("customSetting")
+		plan.IncidentResolutionSetting = incidentResolutionSettingFromAPI(settings)
 	}
 
 	// Process log_label_settings if provided - each setting must be applied individually
@@ -4091,8 +4205,9 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 // ImportState imports the resource into Terraform state.
 func (r *projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// Use the ID (project name) as the identifier
+	// Use the ID (project name) as the identifier; Read looks the project up by project_name
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_name"), req.ID)...)
 }
 
 // normalizeJSON parses and re-marshals JSON to normalize formatting

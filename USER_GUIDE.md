@@ -935,6 +935,7 @@ Tells the system which field ("key") in your logs contains the Zone — a cloud 
 |---|---|---|
 | `incident_priority_by_anomaly_score_setting` | String (JSON) | Incident priority derived from anomaly score. Contains an `enabled` boolean and a `priorityScoreRangeMap` mapping priority levels (1–5) to score ranges. Example: `{"enabled":true,"priorityScoreRangeMap":{"1":"10001-","2":"5001-10000"}}`. |
 | `incident_priority_cap_setting` | String (JSON) | Incident priority caps. Contains `ticketCreationPriorityCap` and `suggestedPriorityCap` string values. Example: `{"ticketCreationPriorityCap":"2","suggestedPriorityCap":"5"}`. |
+| `incident_resolution_setting` | Object | Automatic incident resolution: `enabled`, `core_id_path`, `core_status_path`, `active_status`, `resolved_status`, `lookback_window_mins` (all required when set). Incidents are matched by the value at `core_id_path` and resolved when the value at `core_status_path` equals `resolved_status`. Omit to keep the server value. |
 
 #### Optional Arguments — ServiceNow Notification Templates
 
